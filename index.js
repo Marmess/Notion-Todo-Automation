@@ -1548,11 +1548,6 @@ function buildEmailContent(tasks, calendar = { items: [], notes: [] }) {
     `;
   };
 
-  // Préfixe du sujet: la priorité la plus haute présente dans la liste
-  // (dans l'ordre de NOTION_PRIORITY_ORDER). Sans tâche classée: NON PRIORITAIRE.
-  const topLevel = configuredLevels.find((label) => tasks.some((t) => t.priorityLabel === label));
-  const subjectPriority = (topLevel || 'Non prioritaire').toUpperCase();
-
   const textParts = [];
   let tasksHtml = '';
   let calendarHtml = '';
@@ -1583,7 +1578,7 @@ function buildEmailContent(tasks, calendar = { items: [], notes: [] }) {
     : tasksHtml;
 
   return {
-    subject: `[${subjectPriority}] Tâches à faire — ${dateStr}`,
+    subject: `Tâches à faire — ${dateStr}`,
     text: textParts.join('\n\n'),
     html: `
       <style>@media only screen and (max-width:600px){.col{display:block!important;width:100%!important;padding:0!important;border-left:none!important;}}</style>
