@@ -656,8 +656,29 @@ function textToNotionBlocks(text) {
 // Crée une nouvelle page (tâche) dans la base Notion à partir d'un sujet
 // de courriel.
 // ---------------------------------------------------------------------------
+// Priorité écrite au début du sujet: "urgent - envoyer la liste à Jacques" donne la
+// priorité Urgent et le titre "envoyer la liste à Jacques". Sans priorité reconnue,
+// la tâche est classée dans le dernier niveau (Non prioritaire). Accepte aussi
+// [urgent], (urgent), et les séparateurs - – — : |, sans tenir compte des
+// majuscules ni des accents.
+function parsePrioritySubject(rawSubject) {
+  const subject = String(rawSubject || '').trim();
+  const levels = NOTION_PRIORITY_ORDER.split(',').map((s) => s.trim()).filter(Boolean);
+  const norm = (text) => String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const fallback = levels[levels.length - 1] || '';
+  const match =
+    subject.match(/^\s*[\[(]\s*([^\])]+?)\s*[\])]\s*[-–—:|]?\s*(.+)$/s) ||
+    subject.match(/^\s*[\[(]?\s*([^\]):|\-–—]+?)\s*[\])]?\s*[-–—:|]\s*(.+)$/s);
+  if (match) {
+    const level = levels.find((l) => norm(l) === norm(match[1]));
+    if (level && match[2].trim()) return { priority: level, title: match[2].trim() };
+  }
+  return { priority: fallback, title: subject };
+}
+
 async function createNotionTaskFromEmail(subject, bodyContent) {
-  const title = (subject || '(sans sujet)').trim();
+  const parsed = parsePrioritySubject(subject);
+  const title = (parsed.title || '(sans sujet)').trim();
   await getSettings(); // fuseau à jour pour la date du jour
 
   // Date d'aujourd'hui (selon le fuseau configuré), au format YYYY-MM-DD
@@ -675,6 +696,7 @@ async function createNotionTaskFromEmail(subject, bodyContent) {
         [NOTION_TASK_DATE_PROPERTY]: {
           date: { start: todayStr },
         },
+        ...(parsed.priority ? { [NOTION_PRIORITY_PROPERTY]: { select: { name: parsed.priority } } } : {}),
       },
       children: textToNotionBlocks(bodyContent),
     }),
@@ -686,7 +708,7 @@ async function createNotionTaskFromEmail(subject, bodyContent) {
   }
 
   const page = await res.json();
-  console.log(`✅ Tâche créée dans Notion: "${title}" (${page.id})`);
+  console.log(`✅ Tâche créée dans Notion: "${title}"${parsed.priority ? ` [${parsed.priority}]` : ''} (${page.id})`);
   return page;
 }
 
