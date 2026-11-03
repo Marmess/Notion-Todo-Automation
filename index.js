@@ -82,6 +82,10 @@ const {
   // Un événement dont le titre commence par ce caractère n'apparaît pas dans le
   // CALENDRIER du courriel (vide = aucun filtre). Le titre reste inchangé dans le calendrier.
   CALENDAR_HIDE_MARKER = '.',
+  // Courriel du matin avec le calendrier seulement (sans mises à jour pendant la journée).
+  // Heure dans le fuseau des Réglages. CALENDAR_EMAIL_ENABLED=false le désactive.
+  CALENDAR_EMAIL_ENABLED = 'true',
+  CALENDAR_EMAIL_TIME = '07:00',
   // Clé JSON d'un compte de service Google (contenu du fichier, ou ce contenu
   // encodé en base64) et agendas à lire, séparés par des virgules. Chaque
   // entrée est un identifiant d'agenda, avec un nom facultatif qui s'affiche
@@ -416,19 +420,43 @@ function dateInZone(date, timeZone) {
 // Appelée chaque minute: envoie le résumé si l'heure et le fuseau des
 // réglages correspondent, une seule fois par jour.
 let lastSentKey = '';
+let lastCalendarSentKey = '';
+const calendarEmailTime = (() => {
+  const raw = String(CALENDAR_EMAIL_TIME || '').trim();
+  const m = raw.match(/^(\d{1,2})[:h](\d{2})$/i);
+  if (m && Number(m[1]) < 24 && Number(m[2]) < 60) return `${m[1].padStart(2, '0')}:${m[2]}`;
+  console.warn(`⚠️ CALENDAR_EMAIL_TIME illisible ("${raw}", écris par exemple 07:00): 07:00 utilisée.`);
+  return '07:00';
+})();
+const calendarEmailActive = String(CALENDAR_EMAIL_ENABLED).trim().toLowerCase() !== 'false' && CALENDAR_ENABLED === 'true';
+
 async function schedulerTick() {
   const now = new Date();
   try {
     const settings = await getSettings();
     if (!settings.active) return;
-    if (timeInZone(now, settings.timezone) !== settings.sendTime) return;
+    const nowTime = timeInZone(now, settings.timezone);
+    const day = dateInZone(now, settings.timezone);
 
-    const key = `${dateInZone(now, settings.timezone)} ${settings.sendTime} ${settings.timezone}`;
-    if (key === lastSentKey) return;
-    lastSentKey = key;
+    // Résumé des tâches
+    if (nowTime === settings.sendTime) {
+      const key = `${day} ${settings.sendTime} ${settings.timezone}`;
+      if (key !== lastSentKey) {
+        lastSentKey = key;
+        console.log(`⏰ Envoi du résumé (${settings.sendTime}, ${settings.timezone})...`);
+        await sendTasksEmail();
+      }
+    }
 
-    console.log(`⏰ Envoi du résumé (${settings.sendTime}, ${settings.timezone})...`);
-    await sendTasksEmail();
+    // Courriel du calendrier seulement
+    if (calendarEmailActive && nowTime === calendarEmailTime) {
+      const key = `${day} ${calendarEmailTime} ${settings.timezone}`;
+      if (key !== lastCalendarSentKey) {
+        lastCalendarSentKey = key;
+        console.log(`⏰ Envoi du calendrier (${calendarEmailTime}, ${settings.timezone})...`);
+        await sendCalendarEmail();
+      }
+    }
   } catch (err) {
     console.error('Erreur cron:', err);
   }
@@ -1409,6 +1437,54 @@ async function fetchCalendar(bounds) {
   return calendar;
 }
 
+// Bloc CALENDRIER (texte et HTML). Renvoie null s'il n'y a rien à montrer.
+function renderCalendar(calendar, tz) {
+  const calendarItems = calendar.items || [];
+  const calendarNotes = calendar.notes || [];
+  if (calendarItems.length === 0 && calendarNotes.length === 0) return null;
+  {
+    const whenOf = (item) =>
+      item.allDay ? 'Toute la journée' : item.continued ? `jusqu'à ${formatClock(item.endsAt, tz)}` : formatClock(item.start, tz);
+    const text = (
+      [
+        '\nCALENDRIER',
+        ...[...calendarItems.filter((i) => !i.allDay), ...calendarItems.filter((i) => i.allDay)].map((i) => `${whenOf(i)} - ${i.title} (${i.source})`),
+        ...calendarNotes.map((n) => `⚠️ ${n}`),
+      ].join('\n')
+    );
+    const itemHtml = (i, withTime) => {
+      // Le titre est un lien (l'heure en gras est dans le même lien). La source suit, en gris.
+      const label = withTime
+        ? `<b>${escapeHtml(whenOf(i))}</b> ${escapeHtml(i.title)}`
+        : escapeHtml(i.title);
+      const linked = i.url
+        ? `<a href="${escapeHtml(i.url)}" style="text-decoration:none;color:#111;">${label}</a>`
+        : label;
+      return `${linked} <span style="color:#888;font-size:12px;">(${escapeHtml(i.source)})</span>`;
+    };
+    const allDayItems = calendarItems.filter((i) => i.allDay);
+    const timedItems = calendarItems.filter((i) => !i.allDay);
+    // Événements avec heure: sans puces. Événements de la journée: avec puces.
+    const timedHtml = timedItems
+      .map((i) => `<p style="line-height:1.4;margin:0 0 8px;">${itemHtml(i, true)}</p>`)
+      .join('\n');
+    const allDayHtml = allDayItems.length
+      ? `<p style="color:#000;font-size:14px;font-weight:bold;margin:12px 0 2px;">Toute la journée</p><ul style="line-height:1.6;margin-top:0;padding-left:20px;">${allDayItems
+          .map((i) => `<li>${itemHtml(i, false)}</li>`)
+          .join('\n')}</ul>`
+      : '';
+    const lis = [timedHtml, allDayHtml].filter(Boolean).join('\n');
+    const notesHtml = calendarNotes
+      .map((n) => `<p style="color:#888;font-size:12px;margin:4px 0;">⚠️ ${escapeHtml(n)}</p>`)
+      .join('\n');
+    const heading = calendarHeadingUrl
+      ? `<a href="${escapeHtml(calendarHeadingUrl)}" style="text-decoration:none;color:inherit;">CALENDRIER</a>`
+      : 'CALENDRIER';
+    const html = `<h2 style="margin-top:0;">${heading}</h2>\n${lis}\n${notesHtml}`;
+    return { text, html };
+  }
+}
+
 function buildEmailContent(tasks, calendar = { items: [], notes: [] }) {
   const tz = currentTimezone();
   const dateStr = new Date().toLocaleDateString('fr-CA', {
@@ -1477,47 +1553,10 @@ function buildEmailContent(tasks, calendar = { items: [], notes: [] }) {
   }
 
   // --- Calendrier du jour ---
-  const calendarItems = calendar.items || [];
-  const calendarNotes = calendar.notes || [];
-  if (calendarItems.length > 0 || calendarNotes.length > 0) {
-    const whenOf = (item) =>
-      item.allDay ? 'Toute la journée' : item.continued ? `jusqu'à ${formatClock(item.endsAt, tz)}` : formatClock(item.start, tz);
-    textParts.push(
-      [
-        '\nCALENDRIER',
-        ...[...calendarItems.filter((i) => !i.allDay), ...calendarItems.filter((i) => i.allDay)].map((i) => `${whenOf(i)} - ${i.title} (${i.source})`),
-        ...calendarNotes.map((n) => `⚠️ ${n}`),
-      ].join('\n')
-    );
-    const itemHtml = (i, withTime) => {
-      // Le titre est un lien (l'heure en gras est dans le même lien). La source suit, en gris.
-      const label = withTime
-        ? `<b>${escapeHtml(whenOf(i))}</b> ${escapeHtml(i.title)}`
-        : escapeHtml(i.title);
-      const linked = i.url
-        ? `<a href="${escapeHtml(i.url)}" style="text-decoration:none;color:#111;">${label}</a>`
-        : label;
-      return `${linked} <span style="color:#888;font-size:12px;">(${escapeHtml(i.source)})</span>`;
-    };
-    const allDayItems = calendarItems.filter((i) => i.allDay);
-    const timedItems = calendarItems.filter((i) => !i.allDay);
-    // Événements avec heure: sans puces. Événements de la journée: avec puces.
-    const timedHtml = timedItems
-      .map((i) => `<p style="line-height:1.4;margin:0 0 8px;">${itemHtml(i, true)}</p>`)
-      .join('\n');
-    const allDayHtml = allDayItems.length
-      ? `<p style="color:#000;font-size:14px;font-weight:bold;margin:12px 0 2px;">Toute la journée</p><ul style="line-height:1.6;margin-top:0;padding-left:20px;">${allDayItems
-          .map((i) => `<li>${itemHtml(i, false)}</li>`)
-          .join('\n')}</ul>`
-      : '';
-    const lis = [timedHtml, allDayHtml].filter(Boolean).join('\n');
-    const notesHtml = calendarNotes
-      .map((n) => `<p style="color:#888;font-size:12px;margin:4px 0;">⚠️ ${escapeHtml(n)}</p>`)
-      .join('\n');
-    const heading = calendarHeadingUrl
-      ? `<a href="${escapeHtml(calendarHeadingUrl)}" style="text-decoration:none;color:inherit;">CALENDRIER</a>`
-      : 'CALENDRIER';
-    calendarHtml = `<h2 style="margin-top:0;">${heading}</h2>\n${lis}\n${notesHtml}`;
+  const renderedCalendar = renderCalendar(calendar, tz);
+  if (renderedCalendar) {
+    textParts.push(renderedCalendar.text);
+    calendarHtml = renderedCalendar.html;
   }
 
   // Deux colonnes (tâches à gauche, calendrier à droite) quand il y a un calendrier;
@@ -1541,6 +1580,53 @@ function buildEmailContent(tasks, calendar = { items: [], notes: [] }) {
       </div>
     `,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Courriel du matin: calendrier seulement (pas de mises à jour pendant la journée)
+// ---------------------------------------------------------------------------
+function buildCalendarEmail(calendar) {
+  const tz = currentTimezone();
+  const dateStr = new Date().toLocaleDateString('fr-CA', {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    timeZone: tz,
+  });
+  const rendered = renderCalendar(calendar, tz);
+  const text = rendered ? rendered.text.trim() : 'CALENDRIER\nAucun événement aujourd\'hui.';
+  const html = rendered
+    ? rendered.html
+    : `<h2 style="margin-top:0;">CALENDRIER</h2>\n<p>Aucun événement aujourd'hui.</p>`;
+  return {
+    subject: `Calendrier — ${dateStr}`,
+    text,
+    html: `
+      <div style="font-family:sans-serif;max-width:600px;margin:0 auto;">
+        ${html}
+      </div>
+    `,
+  };
+}
+
+let calendarSendLock = Promise.resolve();
+async function sendCalendarEmail() {
+  const run = calendarSendLock.then(async () => {
+    await getSettings();
+    const calendar = await fetchCalendar(dayBounds(new Date(), currentTimezone()));
+    const { subject, text, html } = buildCalendarEmail(calendar);
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: MAIL_FROM || 'onboarding@resend.dev', to: [MAIL_TO], subject, text, html }),
+    });
+    if (!response.ok) throw new Error(`Resend a répondu ${response.status}: ${await response.text()}`);
+    console.log(`✅ Courriel du calendrier envoyé (${calendar.items.length} événement(s)) à ${MAIL_TO}`);
+    return calendar.items.length;
+  });
+  calendarSendLock = run.catch(() => {});
+  return run;
 }
 
 // ---------------------------------------------------------------------------
@@ -1768,6 +1854,20 @@ app.get('/send-tasks', async (req, res) => {
     res.json({ success: true, tasksSent: count });
   } catch (err) {
     console.error('Erreur lors de l\'envoi:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Courriel du calendrier seulement, déclenché à la main (test)
+app.get('/send-calendar', async (req, res) => {
+  if (TRIGGER_SECRET && req.query.secret !== TRIGGER_SECRET) {
+    return res.status(401).json({ error: 'Non autorisé' });
+  }
+  try {
+    const count = await sendCalendarEmail();
+    res.json({ success: true, eventsSent: count });
+  } catch (err) {
+    console.error('Erreur lors de l\'envoi du calendrier:', err);
     res.status(500).json({ success: false, error: err.message });
   }
 });
