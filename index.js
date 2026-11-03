@@ -199,7 +199,16 @@ function parseSettingsPage(page) {
   const warnings = [];
 
   let timezone = defaults.timezone;
-  const tzRaw = propText(findProperty(props, 'Fuseau horaire')).trim();
+  const tzProp = findProperty(props, 'Fuseau horaire');
+  let tzRaw = propText(tzProp).trim();
+  // Colonne à sélection multiple: on prend la première option qui est un fuseau valide.
+  if (tzProp?.type === 'multi_select') {
+    const names = (tzProp.multi_select || []).map((o) => String(o.name || '').trim()).filter(Boolean);
+    tzRaw = names.find(isValidTimezone) || names[0] || '';
+    if (names.length > 1) {
+      warnings.push(`Plusieurs fuseaux choisis (${names.join(', ')}): "${tzRaw}" est utilisé. Garde une seule option cochée.`);
+    }
+  }
   if (tzRaw) {
     if (isValidTimezone(tzRaw)) {
       timezone = tzRaw;
