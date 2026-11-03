@@ -1354,18 +1354,22 @@ async function fetchGoogleCalendarItems(bounds) {
   const failures = [];
   for (const { name, id } of googleCalendars) {
     try {
-      const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(id)}/events?${new URLSearchParams({
+      const query = new URLSearchParams({
         timeMin: bounds.start.toISOString(),
         timeMax: bounds.end.toISOString(),
         singleEvents: 'true',
         orderBy: 'startTime',
         maxResults: '100',
         timeZone: currentTimezone(),
-      })}`;
+      });
+      // Le calendrier "Anniversaires" (contacts) ne donne ses événements que si on les demande.
+      if (/^addressbook#/i.test(id)) query.append('eventTypes', 'birthday');
+      const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(id)}/events?${query}`;
       const res = await googleGet(url);
       if (!res.ok) throw new Error(`Google Agenda a répondu ${res.status} pour "${id}": ${await res.text()}`);
       const data = await res.json();
       const label = googleLabel(name, data.summary);
+      console.log(`📅 Google « ${label} »: ${(data.items || []).length} événement(s) reçu(s)`);
       for (const ev of data.items || []) {
         const item = googleEventToItem(ev, bounds, label);
         if (item) items.push(item);
@@ -1441,8 +1445,7 @@ async function fetchCalendar(bounds) {
   }
 
   calendar.items.sort(compareCalendarItems);
-  const count = (prefix) => calendar.items.filter((i) => i.source.startsWith(prefix)).length;
-  console.log(`📅 Calendrier: ${count('Notion')} événement(s) Notion, ${count('Google')} Google`);
+  console.log(`📅 Calendrier: ${calendar.items.length} événement(s) au total`);
   return calendar;
 }
 
