@@ -695,14 +695,14 @@ function textToNotionBlocks(text) {
 // ---------------------------------------------------------------------------
 // Priorité écrite au début du sujet: "urgent - envoyer la liste à Jacques" donne la
 // priorité Urgent et le titre "envoyer la liste à Jacques". Sans priorité reconnue,
-// la tâche est classée dans le dernier niveau (Non prioritaire). Accepte aussi
+// la tâche reste non classée (section "Non classé" de la liste). Accepte aussi
 // [urgent], (urgent), et les séparateurs - – — : |, sans tenir compte des
 // majuscules ni des accents.
 function parsePrioritySubject(rawSubject) {
   const subject = String(rawSubject || '').trim();
   const levels = NOTION_PRIORITY_ORDER.split(',').map((s) => s.trim()).filter(Boolean);
   const norm = (text) => String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
-  const fallback = levels[levels.length - 1] || '';
+  const fallback = ''; // sans priorité reconnue: la tâche reste non classée
   const match =
     subject.match(/^\s*[\[(]\s*([^\])]+?)\s*[\])]\s*[-–—:|]?\s*(.+)$/s) ||
     subject.match(/^\s*[\[(]?\s*([^\]):|\-–—]+?)\s*[\])]?\s*[-–—:|]\s*(.+)$/s);
