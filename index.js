@@ -439,6 +439,17 @@ const calendarEmailTime = (() => {
 })();
 const calendarEmailActive = String(CALENDAR_EMAIL_ENABLED).trim().toLowerCase() !== 'false' && CALENDAR_ENABLED === 'true';
 
+// Vrai si l'heure actuelle est l'heure prévue ou jusqu'à 5 minutes après. Cette marge
+// évite de rater un envoi si une vérification arrive en retard ou est sautée.
+function isDue(nowTime, target) {
+  const minutes = (hhmm) => {
+    const [h, m] = String(hhmm).split(':').map(Number);
+    return h * 60 + m;
+  };
+  const diff = (minutes(nowTime) - minutes(target) + 1440) % 1440;
+  return diff <= 5;
+}
+
 async function schedulerTick() {
   const now = new Date();
   try {
@@ -448,7 +459,7 @@ async function schedulerTick() {
     const day = dateInZone(now, settings.timezone);
 
     // Résumé des tâches
-    if (nowTime === settings.sendTime) {
+    if (isDue(nowTime, settings.sendTime)) {
       const key = `${day} ${settings.sendTime} ${settings.timezone}`;
       if (key !== lastSentKey) {
         lastSentKey = key;
@@ -458,7 +469,7 @@ async function schedulerTick() {
     }
 
     // Courriel du calendrier seulement
-    if (calendarEmailActive && nowTime === calendarEmailTime) {
+    if (calendarEmailActive && isDue(nowTime, calendarEmailTime)) {
       const key = `${day} ${calendarEmailTime} ${settings.timezone}`;
       if (key !== lastCalendarSentKey) {
         lastCalendarSentKey = key;
@@ -1887,8 +1898,9 @@ if (require.main === module) {
 
     if (ENABLE_CRON === 'true') {
       await getSettings(); // charge (et journalise) les réglages tout de suite
-      cron.schedule('* * * * *', schedulerTick);
-      console.log('🕐 Planificateur actif (vérification chaque minute)');
+      // Vérification toutes les 20 secondes (un envoi n'est fait qu'une fois par jour).
+      setInterval(schedulerTick, 20 * 1000);
+      console.log('🕐 Planificateur actif (vérification toutes les 20 secondes)');
     } else {
       console.log('🕐 Cron désactivé (ENABLE_CRON=false)');
     }
