@@ -3,6 +3,7 @@ require('dotenv').config();
 const crypto = require('crypto');
 const express = require('express');
 const cron = require('node-cron');
+const { createTasksSync } = require('./tasks-sync');
 
 // ---------------------------------------------------------------------------
 // Configuration (via variables d'environnement)
@@ -109,6 +110,18 @@ const {
   PORT = 3000,
   // Clé secrète optionnelle pour protéger l'endpoint manuel
   TRIGGER_SECRET,
+
+  // Synchronisation dans les deux sens avec la source « Tasks » de Diffusion (voir tasks-sync.js).
+  // Compte de service de Diffusion : utilisateur Apache, son mot de passe et son jeton (seul le SHA-256 est sur le serveur).
+  DIFFUSION_URL = 'https://diffusion.martinmessier.art',
+  DIFFUSION_USER,
+  DIFFUSION_PASSWORD,
+  DIFFUSION_TOKEN,
+  // Tous les combien de secondes (minimum 30). TASKS_SYNC_ENABLED=false la désactive.
+  TASKS_SYNC_INTERVAL_SECONDS = '60',
+  TASKS_SYNC_ENABLED = 'true',
+  // Secret partagé avec le bouton « Sync Notion » de Diffusion (en-tête X-Webhook-Secret sur POST /sync-tasks).
+  TASKS_SYNC_SECRET,
 } = process.env;
 
 if (!NOTION_API_KEY || !NOTION_VIEW_ID) {
@@ -126,6 +139,16 @@ const NOTION_HEADERS = {
   'Notion-Version': NOTION_VERSION,
   'Content-Type': 'application/json',
 };
+
+const tasksSync = createTasksSync({
+  notionKey: NOTION_API_KEY,
+  databaseId: NOTION_DATABASE_ID,
+  diffusionUrl: DIFFUSION_URL,
+  diffusionUser: DIFFUSION_USER,
+  diffusionPassword: DIFFUSION_PASSWORD,
+  diffusionToken: DIFFUSION_TOKEN,
+});
+const tasksSyncActive = () => String(TASKS_SYNC_ENABLED).trim().toLowerCase() !== 'false' && tasksSync.ready();
 
 // ---------------------------------------------------------------------------
 // Réglages lus depuis Notion: fuseau horaire, heure d'envoi, envoi actif
@@ -1833,11 +1856,25 @@ app.post('/notion-webhook', express.raw({ type: () => true }), async (req, res) 
   }
 
   res.status(200).json({ received: true });
+  // Toute modification d'une page (création, propriétés, corbeille) : synchronisation avec Diffusion dans quelques secondes.
+  if (tasksSyncActive() && String(event.type || '').startsWith('page.')) tasksSync.soon('webhook Notion');
   try {
     await handleNotionEvent(event);
   } catch (err) {
     console.error('Erreur lors du traitement de l\'événement Notion:', err);
   }
+});
+
+// Bouton « Sync Notion » de Diffusion : synchronise maintenant (répond tout de suite).
+app.post('/sync-tasks', (req, res) => {
+  const supplied = Buffer.from(String(req.headers['x-webhook-secret'] || ''));
+  const expected = Buffer.from(String(TASKS_SYNC_SECRET || ''));
+  if (!TASKS_SYNC_SECRET || supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) {
+    return res.status(401).json({ error: 'Non autorisé' });
+  }
+  if (!tasksSyncActive()) return res.status(409).json({ error: 'Synchronisation Tasks inactive' });
+  res.json({ ok: true });
+  tasksSync.run('bouton Diffusion');
 });
 
 // Endpoint pour déclencher l'envoi manuellement
@@ -1904,6 +1941,8 @@ if (require.main === module) {
     } else {
       console.log('🕐 Cron désactivé (ENABLE_CRON=false)');
     }
+    if (String(TASKS_SYNC_ENABLED).trim().toLowerCase() !== 'false') tasksSync.start(TASKS_SYNC_INTERVAL_SECONDS);
+    else console.log('🔄 Tasks ↔ Notion désactivée (TASKS_SYNC_ENABLED=false)');
   });
 }
 
@@ -1922,4 +1961,5 @@ module.exports = {
   dateInZone,
   currentTimezone,
   createNotionTaskFromEmail,
+  tasksSync,
 };
