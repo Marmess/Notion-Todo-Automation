@@ -16,7 +16,7 @@ function fakeWorld({ diffusionUrl = 'https://diffusion.test', diffusionFetch = n
   const props = {
     Name: { id: 'title', type: 'title' }, Priorité: { id: 'p', type: 'select' }, Dates: { id: 'd', type: 'date' },
     'Due Date': { id: 'dd', type: 'date' }, Todo: { id: 't', type: 'status' }, notes: { id: 'n', type: 'rich_text' },
-    'Recur interval': { id: 'r', type: 'number' }, Person: { id: 'pe', type: 'people' }, Project: { id: 'pj', type: 'relation', relation: { database_id: PROJECTS } },
+    'Recur interval': { id: 'r', type: 'number' }, Person: { id: 'pe', type: 'people' }, Projects: { id: 'pj', type: 'relation', relation: { database_id: PROJECTS } },
   };
   const rt = (s) => (s ? [{ plain_text: s, text: { content: s } }] : []);
   function makePage(v) {
@@ -36,7 +36,7 @@ function fakeWorld({ diffusionUrl = 'https://diffusion.test', diffusionFetch = n
     if ('notes' in v) P.notes = { type: 'rich_text', rich_text: rt(v.notes) };
     if ('recur_interval' in v) P['Recur interval'] = { type: 'number', number: v.recur_interval ?? null };
     if ('person' in v) P.Person = { type: 'people', people: v.person ? [{ id: 'u-1', name: v.person }] : [] };
-    if ('project' in v) P.Project = { type: 'relation', relation: v.project ? [...projects].filter(([, t]) => t === v.project).map(([id]) => ({ id })) : [] };
+    if ('project' in v) P.Projects = { type: 'relation', relation: v.project ? [...projects].filter(([, t]) => t === v.project).map(([id]) => ({ id })) : [] };
     page.last_edited_time = tick();
   }
   // Diffusion (même logique que sources/tasks/sync.php)
@@ -115,7 +115,7 @@ function fakeWorld({ diffusionUrl = 'https://diffusion.test', diffusionFetch = n
     const P = page.properties;
     return { name: P.Name?.title?.map((t) => t.plain_text).join('') || null, priorite: P['Priorité']?.select?.name ?? null, dates: P.Dates?.date?.start ?? null,
       dates_end: P.Dates?.date?.end ?? null, todo: P.Todo?.status?.name ?? null, notes: P.notes?.rich_text?.map((t) => t.plain_text).join('') || null,
-      person: P.Person?.people?.map((u) => u.name).join(', ') || null, project: P.Project?.relation?.map((r) => projects.get(r.id)).join(', ') || null };
+      person: P.Person?.people?.map((u) => u.name).join(', ') || null, project: P.Projects?.relation?.map((r) => projects.get(r.id)).join(', ') || null };
   };
   return { notion, rows, makePage, setProps, dRow, sync, calls, tick, nv };
 }

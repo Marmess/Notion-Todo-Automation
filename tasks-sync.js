@@ -19,12 +19,12 @@ const FIELDS = [
   { key: 'priorite', env: 'NOTION_PRIORITY_PROPERTY', fallback: 'Priorité', types: ['select', 'status', 'multi_select'] },
   { key: 'dates', env: 'NOTION_TASK_DATE_PROPERTY', fallback: 'Dates', types: ['date'], part: 'start' },
   { key: 'dates_end', env: 'NOTION_TASK_DATE_PROPERTY', fallback: 'Dates', types: ['date'], part: 'end' },
-  { key: 'due_date', env: 'NOTION_DUE_DATE_PROPERTY', fallback: 'Due Date', types: ['date'], part: 'start' },
+  { key: 'due_date', env: 'NOTION_DUE_DATE_PROPERTY', fallback: 'Due Date', also: ['Due', 'Échéance'], types: ['date'], part: 'start' },
   { key: 'todo', env: 'NOTION_DONE_PROPERTY', fallback: 'Todo', types: ['status', 'select'] },
-  { key: 'notes', env: 'NOTION_NOTES_PROPERTY', fallback: 'notes', types: ['rich_text'] },
-  { key: 'recur_interval', env: 'NOTION_RECUR_PROPERTY', fallback: 'Recur interval', types: ['number'] },
+  { key: 'notes', env: 'NOTION_NOTES_PROPERTY', fallback: 'notes', also: ['Note'], types: ['rich_text', 'title'] },
+  { key: 'recur_interval', env: 'NOTION_RECUR_PROPERTY', fallback: 'Recur interval', also: ['Recur Interval', 'Recurrence'], types: ['number'] },
   { key: 'person', env: 'NOTION_PERSON_PROPERTY', fallback: 'Person', types: ['people', 'select', 'rich_text'] },
-  { key: 'project', env: 'NOTION_PROJECT_PROPERTY', fallback: 'Project', types: ['relation', 'select', 'multi_select', 'rich_text'] },
+  { key: 'project', env: 'NOTION_PROJECT_PROPERTY', fallback: 'Project', also: ['Projects', 'Projet', 'Projets'], types: ['relation', 'select', 'multi_select', 'rich_text'] },
 ];
 
 const normalizeName = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
@@ -114,13 +114,16 @@ function createTasksSync(options) {
     const props = Object.entries(db.properties || {});
     const map = {};
     for (const f of FIELDS) {
-      const wanted = normalizeName(env[f.env] || f.fallback);
-      let found = props.find(([name, p]) => normalizeName(name) === wanted && f.types.includes(p.type));
+      const names = (env[f.env] ? [env[f.env]] : [f.fallback, ...(f.also || [])]).map(normalizeName);
+      let found = props.find(([name, p]) => names.includes(normalizeName(name)) && f.types.includes(p.type));
       if (!found && f.key === 'name') found = props.find(([, p]) => p.type === 'title');
       if (found) map[f.key] = { name: found[0], type: found[1].type, part: f.part, relationDb: found[1].relation?.database_id };
     }
     const missing = FIELDS.filter((f) => !map[f.key]).map((f) => f.key);
-    if (missing.length && !schemaCache) log.log(`ℹ️ Tasks ↔ Notion : champs sans colonne Notion (ignorés) : ${missing.join(', ')}`);
+    if (missing.length && !schemaCache) {
+      log.log(`ℹ️ Tasks ↔ Notion : champs sans colonne Notion (ignorés) : ${missing.join(', ')}`);
+      log.log(`ℹ️ Tasks ↔ Notion : colonnes de la base Notion : ${props.map(([name, p]) => `${name} (${p.type})`).join(', ')}`);
+    }
     schemaCache = { at: Date.now(), map };
     return map;
   }
