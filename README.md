@@ -73,3 +73,21 @@ curl -X POST http://localhost:3000/send-tasks
 
 `CRON_SCHEDULE` suit la syntaxe cron standard. Par défaut `0 8 * * *` = tous
 les jours à 8h00 (heure définie par `CRON_TIMEZONE`, ex: `America/Toronto`).
+
+## Synchronisation avec Diffusion (Tasks)
+
+`tasks-sync.js` synchronise la base Notion des tâches (`NOTION_DATABASE_ID`) avec la source **Tasks** de
+Diffusion, dans les deux sens, toutes les minutes, quelques secondes après un webhook Notion, et quand on
+clique **Sync Notion** dans Diffusion (`POST /sync-tasks`).
+
+- Un champ changé d'un seul côté est copié de l'autre côté ; changé des deux côtés, la modification la plus
+  récente l'emporte. L'état de la dernière synchronisation est gardé dans Diffusion.
+- Une tâche créée d'un côté est créée de l'autre ; la corbeille d'un côté va à la corbeille de l'autre, et une
+  restauration revient aussi. Une page simplement introuvable (accès retiré) ne met jamais une tâche à la corbeille.
+- Dates : des jours dans Diffusion ; une heure mise dans Notion (Notion Calendar) est gardée tant que le jour ne change pas.
+- Person : par le nom de la personne Notion (l'intégration doit pouvoir lire les utilisateurs). Project : par le titre
+  de la page liée (la base liée doit aussi être connectée à l'intégration).
+
+Variables : `DIFFUSION_URL`, `DIFFUSION_USER`, `DIFFUSION_PASSWORD`, `DIFFUSION_TOKEN`, `TASKS_SYNC_SECRET`,
+`TASKS_SYNC_INTERVAL_SECONDS` (défaut 60), `TASKS_SYNC_ENABLED` (défaut true).
+Tests (données fictives, sans réseau) : `npm test`.
