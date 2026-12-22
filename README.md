@@ -89,5 +89,5 @@ clique **Sync Notion** dans Diffusion (`POST /sync-tasks`).
   de la page liée (la base liée doit aussi être connectée à l'intégration).
 
 Variables : `DIFFUSION_URL`, `DIFFUSION_USER`, `DIFFUSION_PASSWORD`, `DIFFUSION_TOKEN`, `TASKS_SYNC_SECRET`,
-`TASKS_SYNC_INTERVAL_SECONDS` (défaut 60), `TASKS_SYNC_ENABLED` (défaut true).
+`TASKS_SYNC_INTERVAL_SECONDS` (défaut 60), `TASKS_SYNC_ENABLED` (défaut true), `DIFFUSION_TASKS_PATH` (défaut `/tasks/`).
 Tests (données fictives, sans réseau) : `npm test`.
