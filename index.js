@@ -115,6 +115,8 @@ const {
   // Compte de service de Diffusion : utilisateur Apache, son mot de passe et son jeton (seul le SHA-256 est sur le serveur).
   DIFFUSION_URL = 'https://diffusion.martinmessier.art',
   DIFFUSION_TASKS_PATH = '/tasks/',
+  // Où mènent les liens des courriels : diffusion (défaut) ou notion.
+  TASK_LINK_TARGET = 'diffusion',
   DIFFUSION_USER,
   DIFFUSION_PASSWORD,
   DIFFUSION_TOKEN,
@@ -812,6 +814,11 @@ if (TASK_LINK_VIEW_URL && !customViewLink) {
 }
 
 function taskLink(page) {
+  // Les tâches s'ouvrent dans Diffusion (Tasks) ; TASK_LINK_TARGET=notion garde les liens Notion.
+  if (String(TASK_LINK_TARGET).trim().toLowerCase() !== 'notion' && page?.id) {
+    const link = tasksSync.diffusionLink(page.id);
+    if (link) return link;
+  }
   if (TASK_LINK_MODE !== 'view' || !page?.id) return page?.url;
 
   // Lien de vue fourni: la tâche s'ouvre par-dessus cette vue.
@@ -940,6 +947,7 @@ function formatDueDate(isoDate) {
 // dupliquée dans ce code).
 // ---------------------------------------------------------------------------
 async function fetchViewTasks() {
+  await tasksSync.refreshLinks();
   // Étape 1: créer la requête sur la vue
   const createRes = await fetch(`https://api.notion.com/v1/views/${NOTION_VIEW_ID}/queries`, {
     method: 'POST',
@@ -1070,6 +1078,7 @@ function parseNotionDateTime(start, timeZone) {
 // Éléments de la base Notion dont la colonne Dates a une HEURE aujourd'hui.
 // Sans heure, un élément reste une tâche.
 async function fetchNotionCalendarItems(bounds) {
+  await tasksSync.refreshLinks();
   const items = [];
   const pageIds = new Set();
   if (!NOTION_DATABASE_ID) return { items, pageIds };

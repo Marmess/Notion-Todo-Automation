@@ -285,6 +285,23 @@ function createTasksSync(options) {
   const pageInTrash = (page) => Boolean(page && (page.in_trash || page.archived));
   const cleanId = (id) => String(id || '').replace(/-/g, '').toLowerCase();
 
+  // --- Liens des courriels vers Diffusion : page Notion → fiche Tasks ------------------------------------------
+  let links = { at: 0, map: new Map() };
+  function rememberLinks(tasks) {
+    const map = new Map();
+    for (const t of tasks || []) if (t.notion_page_id && !t.deleted) map.set(cleanId(t.notion_page_id), t.id);
+    links = { at: Date.now(), map };
+  }
+  // Relit la liste si elle a plus de maxAgeMs (la synchronisation la tient à jour toutes les minutes).
+  async function refreshLinks(maxAgeMs = 2 * 60 * 1000) {
+    if (!ready() || Date.now() - links.at < maxAgeMs) return;
+    try { rememberLinks((await diffusion({ op: 'list' })).tasks); } catch (err) { log.warn(`⚠️ Liens Diffusion : ${err.message}`); }
+  }
+  function diffusionLink(pageId) {
+    const id = links.map.get(cleanId(pageId));
+    return id ? `${base}${path}?contact=${encodeURIComponent(id)}` : null;
+  }
+
   // --- Une synchronisation complète -------------------------------------------------------------------------
   async function syncOnce() {
     const map = await schema();
@@ -292,6 +309,7 @@ function createTasksSync(options) {
     const [pages, list] = [await listNotionPages(), await diffusion({ op: 'list' })];
     const byPage = new Map(pages.filter((p) => !pageInTrash(p)).map((p) => [cleanId(p.id), p]));
     const tasks = list.tasks || [];
+    rememberLinks(tasks);
     const items = [];
     const n = { toDiffusion: 0, toNotion: 0, createdInDiffusion: 0, createdInNotion: 0, trashed: 0, restored: 0, skipped: 0 };
     const linked = new Set(tasks.filter((t) => t.notion_page_id).map((t) => cleanId(t.notion_page_id)));
@@ -393,7 +411,14 @@ function createTasksSync(options) {
       n.createdInNotion++;
     }
 
-    for (let i = 0; i < items.length; i += 100) await diffusion({ op: 'apply', items: items.slice(i, i + 100) });
+    for (let i = 0; i < items.length; i += 100) {
+      const r = await diffusion({ op: 'apply', items: items.slice(i, i + 100) });
+      for (const x of r.results || []) if (x.id && x.notion_page_id) links.map.set(cleanId(x.notion_page_id), x.id);
+    }
+    for (const it of items) {
+      if (it.op === 'update' && it.notion_page_id) links.map.set(cleanId(it.notion_page_id), it.id);
+      if (it.trash) for (const [k, v] of links.map) if (v === it.id) links.map.delete(k);
+    }
     return { ...n, notionPages: byPage.size, tasks: tasks.length };
   }
 
@@ -437,7 +462,7 @@ function createTasksSync(options) {
     return true;
   }
 
-  return { ready, run, soon, start, syncOnce, merge, notionProperties, pageValues, schema };
+  return { ready, run, soon, start, syncOnce, merge, notionProperties, pageValues, schema, refreshLinks, diffusionLink };
 }
 
 module.exports = { createTasksSync, FIELDS };

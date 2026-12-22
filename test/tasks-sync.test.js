@@ -134,3 +134,16 @@ test('merge rules', () => {
   assert.deepEqual(merge(k, { a: 1, b: 'D', c: 'x', d: 'D' }, { a: 1, b: 'x', c: 'N', d: 'N' }, { a: 1, b: 'x', c: 'x', d: 'x' }, false).d, 'N');
   assert.deepEqual(merge(['a', 'b'], { a: 'D', b: 'D' }, { a: 'N', b: null }, null, true), { a: 'N', b: 'D' }, 'first link: Notion first unless empty');
 });
+
+test('email links open the task in Diffusion once it is synchronised', async () => {
+  const w = fakeWorld();
+  const page = w.makePage({ name: 'Lien fictif' });
+  assert.equal(w.sync.diffusionLink(page.id), null);
+  await w.sync.syncOnce();
+  const row = [...w.rows.values()][0];
+  assert.equal(w.sync.diffusionLink(page.id), `https://diffusion.test/tasks/?contact=${row.id}`);
+  assert.equal(w.sync.diffusionLink(page.id.replace(/-/g, '')), `https://diffusion.test/tasks/?contact=${row.id}`);
+  row.deleted = true;
+  await w.sync.refreshLinks(0);
+  assert.equal(w.sync.diffusionLink(page.id), null, 'a task in the trash keeps its Notion link');
+});

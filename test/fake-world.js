@@ -58,9 +58,11 @@ function fakeWorld({ diffusionUrl = 'https://diffusion.test', diffusionFetch = n
       assert.ok(url.startsWith('https://diffusion.test/tasks/?api=notion_sync'), url);
       assert.equal(init.headers['X-Service-Token'], 'token-fictif');
       if (body.op === 'list') return json(200, { ok: true, tasks: [...rows.values()].map((r) => structuredClone(r)) });
+      const results = [];
       for (const it of body.items) {
         let r = it.op === 'update' ? rows.get(it.id) : [...rows.values()].find((x) => x.notion_page_id === it.notion_page_id);
-        if (!r) { const id = dRow(it.values || {}); r = rows.get(id); r.notion_page_id = it.notion_page_id; r.synced = it.synced ?? null; continue; }
+        if (!r) { const id = dRow(it.values || {}); r = rows.get(id); r.notion_page_id = it.notion_page_id; r.synced = it.synced ?? null; results.push({ id, notion_page_id: it.notion_page_id, created: true }); continue; }
+        results.push({ id: r.id, notion_page_id: it.notion_page_id ?? r.notion_page_id });
         let changed = false;
         for (const [k, v] of Object.entries(it.values || {})) if (r.values[k] !== v) { r.values[k] = v; changed = true; }
         if (it.notion_page_id) r.notion_page_id = it.notion_page_id;
@@ -69,7 +71,7 @@ function fakeWorld({ diffusionUrl = 'https://diffusion.test', diffusionFetch = n
         if ('synced' in it) r.synced = it.synced;
         if (changed) r.updated_at = tick();
       }
-      return json(200, { ok: true });
+      return json(200, { ok: true, results });
     }
     const path = url.replace('https://api.notion.com/v1/', '');
     if (path === `databases/${DB}`) return json(200, { properties: props });
