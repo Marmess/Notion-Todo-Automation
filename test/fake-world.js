@@ -55,6 +55,7 @@ function fakeWorld({ diffusionUrl = 'https://diffusion.test', diffusionFetch = n
     const json = (status, data) => ({ ok: status < 400, status, headers: { get: () => null }, json: async () => data });
     if (diffusionFetch && url.startsWith(diffusionUrl)) return diffusionFetch(url, init);
     if (url.startsWith('https://diffusion.test/')) {
+      assert.ok(url.startsWith('https://diffusion.test/tasks/?api=notion_sync'), url);
       assert.equal(init.headers['X-Service-Token'], 'token-fictif');
       if (body.op === 'list') return json(200, { ok: true, tasks: [...rows.values()].map((r) => structuredClone(r)) });
       for (const it of body.items) {

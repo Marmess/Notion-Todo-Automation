@@ -114,6 +114,7 @@ const {
   // Synchronisation dans les deux sens avec la source « Tasks » de Diffusion (voir tasks-sync.js).
   // Compte de service de Diffusion : utilisateur Apache, son mot de passe et son jeton (seul le SHA-256 est sur le serveur).
   DIFFUSION_URL = 'https://diffusion.martinmessier.art',
+  DIFFUSION_TASKS_PATH = '/tasks/',
   DIFFUSION_USER,
   DIFFUSION_PASSWORD,
   DIFFUSION_TOKEN,
@@ -144,6 +145,7 @@ const tasksSync = createTasksSync({
   notionKey: NOTION_API_KEY,
   databaseId: NOTION_DATABASE_ID,
   diffusionUrl: DIFFUSION_URL,
+  tasksPath: DIFFUSION_TASKS_PATH,
   diffusionUser: DIFFUSION_USER,
   diffusionPassword: DIFFUSION_PASSWORD,
   diffusionToken: DIFFUSION_TOKEN,

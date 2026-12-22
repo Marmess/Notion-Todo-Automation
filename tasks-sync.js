@@ -53,6 +53,7 @@ function createTasksSync(options) {
     notionKey,
     databaseId,
     diffusionUrl = 'https://diffusion.martinmessier.art',
+    tasksPath = '/tasks/', // Tasks n'est pas une source : /diffusion/tasks sur le serveur
     diffusionUser,
     diffusionPassword,
     diffusionToken,
@@ -62,6 +63,7 @@ function createTasksSync(options) {
     pauseMs = 340, // ~3 requêtes Notion par seconde, la limite de Notion
   } = options;
   const base = String(diffusionUrl).replace(/\/+$/, '');
+  const path = '/' + String(tasksPath).replace(/^\/+|\/+$/g, '') + '/';
   const notionHeaders = { Authorization: `Bearer ${notionKey}`, 'Notion-Version': '2022-06-28', 'Content-Type': 'application/json' };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let lastNotionCall = 0;
@@ -90,7 +92,7 @@ function createTasksSync(options) {
   }
 
   async function diffusion(body) {
-    const res = await fetchImpl(`${base}/sources/tasks/?api=notion_sync&table=tasks`, {
+    const res = await fetchImpl(`${base}${path}?api=notion_sync&table=tasks`, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(60000),
       headers: {
         Authorization: 'Basic ' + Buffer.from(`${diffusionUser}:${diffusionPassword}`).toString('base64'),
