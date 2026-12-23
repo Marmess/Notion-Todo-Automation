@@ -74,6 +74,10 @@ curl -X POST http://localhost:3000/send-tasks
 `CRON_SCHEDULE` suit la syntaxe cron standard. Par défaut `0 8 * * *` = tous
 les jours à 8h00 (heure définie par `CRON_TIMEZONE`, ex: `America/Toronto`).
 
+## Liens des tâches dans le courriel
+
+Par défaut, chaque tâche et le titre « TÂCHES À FAIRE » ouvrent le dashboard Daily de Diffusion (`DIFFUSION_URL/dashboard/#daily`). `TASK_LINK_TARGET=diffusion` ouvre plutôt la fiche de la tâche dans Tasks, `TASK_LINK_TARGET=notion` garde les liens Notion.
+
 ## Synchronisation avec Diffusion (Tasks)
 
 `tasks-sync.js` synchronise la base Notion des tâches (`NOTION_DATABASE_ID`) avec la source **Tasks** de
