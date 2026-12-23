@@ -116,8 +116,8 @@ const {
   DIFFUSION_URL = 'https://diffusion.martinmessier.art',
   DIFFUSION_TASKS_PATH = '/tasks/',
   // Où mènent les liens des courriels : diffusion (défaut) ou notion.
-  // dashboard (défaut) : chaque tâche ouvre le dashboard Daily de Diffusion ; diffusion : sa fiche dans Tasks ; notion : Notion.
-  TASK_LINK_TARGET = 'dashboard',
+  // diffusion (défaut) : chaque tâche ouvre sa fiche dans Tasks (Diffusion) ; dashboard : le dashboard Daily ; notion : Notion.
+  TASK_LINK_TARGET = 'diffusion',
   DIFFUSION_USER,
   DIFFUSION_PASSWORD,
   DIFFUSION_TOKEN,
@@ -815,6 +815,7 @@ if (TASK_LINK_VIEW_URL && !customViewLink) {
 }
 
 const dashboardDailyUrl = `${String(DIFFUSION_URL).replace(/\/+$/, '')}/dashboard/#daily`;
+const diffusionTasksUrl = `${String(DIFFUSION_URL).replace(/\/+$/, '')}/tasks/`;
 
 function taskLink(page) {
   // Par défaut, les tâches ouvrent le dashboard Daily ; TASK_LINK_TARGET=diffusion ouvre leur fiche
@@ -823,7 +824,8 @@ function taskLink(page) {
   if (target === 'dashboard') return dashboardDailyUrl;
   if (target !== 'notion' && page?.id) {
     const link = tasksSync.diffusionLink(page.id);
-    if (link) return link;
+    // Not synced yet: the Tasks page in Diffusion, never Notion.
+    return link || diffusionTasksUrl;
   }
   if (TASK_LINK_MODE !== 'view' || !page?.id) return page?.url;
 
@@ -1607,7 +1609,7 @@ function buildEmailContent(tasks, calendar = { items: [], notes: [] }) {
     tasksHtml = '<p>Aucune tâche à faire pour le moment.</p>';
   } else {
     textParts.push(`Tâches à faire:\n\n${sections.map((s) => textSection(s.label, s.tasks)).filter(Boolean).join('\n\n')}`);
-    tasksHtml = (`<h2 style="margin-top:0;">${String(TASK_LINK_TARGET).trim().toLowerCase() === 'notion' ? 'TÂCHES À FAIRE' : `<a href="${escapeHtml(dashboardDailyUrl)}" style="text-decoration:none;color:inherit;">TÂCHES À FAIRE</a>`}</h2>\n${sections.map((s) => htmlSection(s.label, s.tasks)).filter(Boolean).join('\n')}`);
+    tasksHtml = (`<h2 style="margin-top:0;">${String(TASK_LINK_TARGET).trim().toLowerCase() === 'notion' ? 'TÂCHES À FAIRE' : `<a href="${escapeHtml(String(TASK_LINK_TARGET).trim().toLowerCase() === 'dashboard' ? dashboardDailyUrl : diffusionTasksUrl)}" style="text-decoration:none;color:inherit;">TÂCHES À FAIRE</a>`}</h2>\n${sections.map((s) => htmlSection(s.label, s.tasks)).filter(Boolean).join('\n')}`);
   }
 
   // --- Calendrier du jour ---
