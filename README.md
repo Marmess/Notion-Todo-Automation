@@ -76,7 +76,7 @@ les jours à 8h00 (heure définie par `CRON_TIMEZONE`, ex: `America/Toronto`).
 
 ## Liens des tâches dans le courriel
 
-Par défaut, chaque tâche et le titre « TÂCHES À FAIRE » ouvrent le dashboard Daily de Diffusion (`DIFFUSION_URL/dashboard/#daily`). `TASK_LINK_TARGET=diffusion` ouvre plutôt la fiche de la tâche dans Tasks, `TASK_LINK_TARGET=notion` garde les liens Notion.
+Par défaut, chaque tâche ouvre sa fiche dans Tasks (Diffusion) ; une tâche pas encore synchronisée et le titre « TÂCHES À FAIRE » ouvrent la page Tasks (`DIFFUSION_URL/tasks/`). `TASK_LINK_TARGET=dashboard` ouvre le dashboard Daily, `TASK_LINK_TARGET=notion` garde les liens Notion.
 
 ## Synchronisation avec Diffusion (Tasks)
 
