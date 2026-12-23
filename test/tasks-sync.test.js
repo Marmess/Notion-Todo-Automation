@@ -147,3 +147,15 @@ test('email links open the task in Diffusion once it is synchronised', async () 
   await w.sync.refreshLinks(0);
   assert.equal(w.sync.diffusionLink(page.id), null, 'a task in the trash keeps its Notion link');
 });
+
+test('a change made in Diffusion that reaches Notion asks for the update email; a change from Notion does not', async () => {
+  const calls = [];
+  const w = fakeWorld({ onNotionChanged: (r) => calls.push(r) });
+  await w.sync.run('premier');
+  const before = calls.length;
+  w.dRow({ name: 'Cochée dans Diffusion', priorite: 'Urgent', dates: '2026-12-30', todo: 'Not started' });
+  await w.sync.run('minute');
+  assert.equal(calls.length, before + 1);
+  await w.sync.run('minute');
+  assert.equal(calls.length, before + 1, 'nothing moved: no email');
+});

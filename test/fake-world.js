@@ -6,7 +6,7 @@ const DB = 'db000000000000000000000000000001';
 const PROJECTS = 'db000000000000000000000000000002';
 const KEYS = ['name', 'priorite', 'dates', 'dates_end', 'due_date', 'todo', 'notes', 'recur_interval', 'person', 'project'];
 
-function fakeWorld({ diffusionUrl = 'https://diffusion.test', diffusionFetch = null } = {}) {
+function fakeWorld({ diffusionUrl = 'https://diffusion.test', diffusionFetch = null, onNotionChanged = null } = {}) {
   let clock = Date.parse('2026-12-22T10:00:00Z');
   const tick = () => new Date((clock += 60000)).toISOString();
   const notion = new Map(); // id → page
@@ -112,6 +112,7 @@ function fakeWorld({ diffusionUrl = 'https://diffusion.test', diffusionFetch = n
   const sync = createTasksSync({
     notionKey: 'secret-fictif', databaseId: DB, diffusionUrl, diffusionUser: 'agent-notion-fictif',
     diffusionPassword: 'mot-fictif', diffusionToken: 'token-fictif', env: {}, fetchImpl, pauseMs: 0, log: { log() {}, warn() {}, error() {} },
+    onNotionChanged,
   });
   const nv = (page) => {
     const P = page.properties;

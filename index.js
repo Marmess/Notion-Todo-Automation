@@ -152,6 +152,9 @@ const tasksSync = createTasksSync({
   diffusionUser: DIFFUSION_USER,
   diffusionPassword: DIFFUSION_PASSWORD,
   diffusionToken: DIFFUSION_TOKEN,
+  // Une tâche modifiée dans Diffusion (cochée, renommée, datée…) : même courriel de mise à jour que depuis Notion,
+  // seulement si la liste du courriel a changé.
+  onNotionChanged: () => scheduleCheckUpdateEmail(),
 });
 const tasksSyncActive = () => String(TASKS_SYNC_ENABLED).trim().toLowerCase() !== 'false' && tasksSync.ready();
 

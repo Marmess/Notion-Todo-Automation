@@ -61,6 +61,9 @@ function createTasksSync(options) {
     fetchImpl = fetch,
     log = console,
     pauseMs = 340, // ~3 requêtes Notion par seconde, la limite de Notion
+    // Appelé quand une synchronisation a changé des tâches dans Notion (modif. faite dans Diffusion) : le courriel de
+    // mise à jour part comme pour une modification faite dans Notion (Notion n'envoie pas de webhook pour nos écritures).
+    onNotionChanged = null,
   } = options;
   const base = String(diffusionUrl).replace(/\/+$/, '');
   const path = '/' + String(tasksPath).replace(/^\/+|\/+$/g, '') + '/';
@@ -434,6 +437,9 @@ function createTasksSync(options) {
         const r = await syncOnce();
         const moved = r.toDiffusion + r.toNotion + r.createdInDiffusion + r.createdInNotion + r.trashed + r.restored;
         if (moved || reason !== 'minute') log.log(`🔄 Tasks ↔ Notion (${reason}) : ${r.toDiffusion} → Diffusion, ${r.toNotion} → Notion, ${r.createdInDiffusion} créée(s) dans Diffusion, ${r.createdInNotion} créée(s) dans Notion, ${r.trashed} corbeille, ${r.restored} restaurée(s).`);
+        if ((r.toNotion + r.createdInNotion + r.trashed + r.restored) && typeof onNotionChanged === 'function') {
+          try { onNotionChanged(r); } catch (err) { log.error(`❌ Tasks ↔ Notion (après synchronisation) : ${err.message}`); }
+        }
         return r;
       } catch (err) {
         log.error(`❌ Tasks ↔ Notion : ${err.message}`);
