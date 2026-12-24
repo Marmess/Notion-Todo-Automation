@@ -148,7 +148,7 @@ test('email links open the task in Diffusion once it is synchronised', async () 
   assert.equal(w.sync.diffusionLink(page.id), null, 'a task in the trash keeps its Notion link');
 });
 
-test('a change made in Diffusion that reaches Notion asks for the update email; a change from Notion does not', async () => {
+test('a change made in Diffusion or in Notion asks for the update email, once', async () => {
   const calls = [];
   const w = fakeWorld({ onNotionChanged: (r) => calls.push(r) });
   await w.sync.run('premier');
@@ -158,4 +158,12 @@ test('a change made in Diffusion that reaches Notion asks for the update email; 
   assert.equal(calls.length, before + 1);
   await w.sync.run('minute');
   assert.equal(calls.length, before + 1, 'nothing moved: no email');
+  const page = w.makePage({ name: 'Changée dans Notion', priorite: 'Non prioritaire', todo: 'Not started' });
+  await w.sync.run('minute');
+  assert.equal(calls.length, before + 2, 'a task made in Notion reaches Diffusion: email check');
+  w.setProps(page, { priorite: 'Urgent' });
+  await w.sync.run('minute');
+  assert.equal(calls.length, before + 3, 'a change in Notion reaches Diffusion: email check');
+  await w.sync.run('minute');
+  assert.equal(calls.length, before + 3, 'nothing moved: no email');
 });
