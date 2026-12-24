@@ -437,7 +437,9 @@ function createTasksSync(options) {
         const r = await syncOnce();
         const moved = r.toDiffusion + r.toNotion + r.createdInDiffusion + r.createdInNotion + r.trashed + r.restored;
         if (moved || reason !== 'minute') log.log(`🔄 Tasks ↔ Notion (${reason}) : ${r.toDiffusion} → Diffusion, ${r.toNotion} → Notion, ${r.createdInDiffusion} créée(s) dans Diffusion, ${r.createdInNotion} créée(s) dans Notion, ${r.trashed} corbeille, ${r.restored} restaurée(s).`);
-        if ((r.toNotion + r.createdInNotion + r.trashed + r.restored) && typeof onNotionChanged === 'function') {
+        // Any move (also Notion → Diffusion: Notion's webhook does not always arrive) asks for the update
+        // email; it is only sent when the Todo list differs from the last email.
+        if (moved && typeof onNotionChanged === 'function') {
           try { onNotionChanged(r); } catch (err) { log.error(`❌ Tasks ↔ Notion (après synchronisation) : ${err.message}`); }
         }
         return r;
